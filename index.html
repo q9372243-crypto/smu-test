@@ -233,7 +233,7 @@ function ensurePhysQuestionBank(s){
  });
  s.meta.physQuestionBankV1=true;
 }
-const NAV=[['today','今日'],['calendar','日历计划'],['phys','生理'],['bio','生化'],['cell','细胞'],['bank','648大题库'],['ai','AI答疑'],['stats','学习统计'],['settings','设置']];
+const NAV=[['today','今日'],['calendar','日历计划'],['phys','生理'],['bio','生化'],['cell','细胞'],['bank','648大题库'],['english','英语抽背'],['ai','AI答疑'],['stats','学习统计'],['settings','设置']];
 const pad=n=>String(n).padStart(2,'0');
 function parseDate(s){const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d,12)}
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -293,7 +293,7 @@ function makeDay(s,date){
 }
 function generatePlan(s,from,to,preserve){for(let d=from;d<=to;d=addDays(d,1)){let fresh=makeDay(s,d);if(preserve&&s.tasks[d]){const kept=s.tasks[d].filter(t=>t.done||t.origin||t.custom);s.tasks[d]=[...kept,...fresh].map((t,i)=>({...t,order:i}))}else s.tasks[d]=fresh}}
 function load(){try{const raw=localStorage.getItem(KEY);if(!raw)return initialState();let s=JSON.parse(raw);if(!s.settings||!s.tasks||!s.questions||!s.chapters)throw Error('数据格式不兼容');if(s.version===1)s=migrateV1(s);else if(s.version===2)s=migrateV2(s);else if(s.version!==3)throw Error('数据版本不兼容');removeBundledQuestions(s);ensurePhysQuestionBank(s);localStorage.setItem(KEY,JSON.stringify(s));s.reviews ||= {};s.notes ||= {};s.chapterHistory ||= [{date:today(),phys:20,bio:20,cell:0}];s.aiChat ||= [];return s}catch(e){console.warn(e);alert('保存的数据无法读取。请先导出或检查浏览器存储；本次将显示初始计划。');return initialState()}}
-let state=load(),page='today',selectedDate=today()<START?START:today(),calendarMonth=selectedDate.slice(0,7),qFilter='all',qSubject='all',qSourceMark='all',openChapter=null;
+let state=load(),page='today',selectedDate=today()<START?START:today(),calendarMonth=selectedDate.slice(0,7),qFilter='all',qSubject='all',qChapterFilter='',qSourceMark='all',openChapter=null;
 /* API Key 单独保存在当前网站的浏览器存储中，不进入学习数据或 JSON 导出。 */
 const AI_PROVIDERS={
  deepseek:{name:'DeepSeek',model:'deepseek-flash',url:'https://api.deepseek.com/chat/completions',keyUrl:'https://platform.deepseek.com/api_keys'},
@@ -339,7 +339,7 @@ function subjectTime(date){return tasksOf(date).reduce((n,t)=>n+t.minutes,0)}
 function fmtTime(min){return min>=60?(Math.round(min/60*10)/10)+' 小时':min+' 分钟'}
 function dateCN(d){return d.replaceAll('-','/')}function weekDay(d){return '日一二三四五六'[parseDate(d).getDay()]}
 function setPage(p){page=p;render();window.scrollTo({top:0,behavior:'smooth'})}
-function render(){document.documentElement.dataset.theme=state.settings.theme;document.getElementById('nav').innerHTML=NAV.map(([id,name])=>`<button data-page="${id}" class="${page===id?'active':''}">${name}</button>`).join('');const names={today:'今日任务',calendar:'每日规划',phys:'生理学进度',bio:'生物化学进度',cell:'医学细胞生物学进度',bank:'648 问答题库',ai:'AI 知识点答疑',stats:'学习统计',settings:'设置与数据'};document.getElementById('pageEyebrow').textContent='SUN YAT-SEN UNIVERSITY · 648';document.getElementById('pageTitle').textContent=names[page];document.getElementById('pageSub').textContent=page==='today'?'从今天的闭卷输出开始':page==='settings'?'计划和记录保存在此浏览器':page==='ai'?'基于当前教材章节提问，回答需自行核对教材':`2026/10/05 — ${dateCN(endDate())}`;document.getElementById('view').innerHTML=page==='today'?renderToday():page==='calendar'?renderCalendar():['phys','bio','cell'].includes(page)?renderSubject(page):page==='bank'?renderBank():page==='ai'?renderAI():page==='stats'?renderStats():renderSettings()}
+function render(){document.documentElement.dataset.theme=state.settings.theme;document.getElementById('nav').innerHTML=NAV.map(([id,name])=>`<button data-page="${id}" class="${page===id?'active':''}">${name}</button>`).join('');const names={today:'今日任务',calendar:'每日规划',phys:'生理学进度',bio:'生物化学进度',cell:'医学细胞生物学进度',bank:'648 问答题库',english:'英语抽背',ai:'AI 知识点答疑',stats:'学习统计',settings:'设置与数据'};document.getElementById('pageEyebrow').textContent='SUN YAT-SEN UNIVERSITY · 648';document.getElementById('pageTitle').textContent=names[page];document.getElementById('pageSub').textContent=page==='today'?'从今天的闭卷输出开始':page==='settings'?'计划和记录保存在此浏览器':page==='english'?'短语卡片与到期复习':page==='ai'?'基于当前教材章节提问，回答需自行核对教材':`2026/10/05 — ${dateCN(endDate())}`;document.getElementById('view').innerHTML=page==='today'?renderToday():page==='calendar'?renderCalendar():['phys','bio','cell'].includes(page)?renderSubject(page):page==='bank'?renderBank():page==='english'?renderEnglish():page==='ai'?renderAI():page==='stats'?renderStats():renderSettings()}
 function taskHTML(t){const badge=t.subject==='output'?'主观输出':t.subject==='review'?'复盘':t.subject==='exam'?'模拟/训练':SHORT[t.subject];return `<div class="task ${t.done?'done':''}" draggable="true" data-id="${t.id}" data-date="${t.date}"><input type="checkbox" data-action="toggleTask" data-id="${t.id}" data-date="${t.date}" ${t.done?'checked':''} aria-label="完成 ${esc(t.title)}"><div><div class="tasktitle">${esc(t.title)}</div><div class="taskmeta"><span class="badge">${badge}</span><span class="badge">${esc(t.type)}</span><span class="badge ${t.priority===1?'hot':''}">${t.priority===1?'高':t.priority===2?'中':'常规'}优先级</span> · ${fmtTime(t.minutes)}${t.origin?' · 顺延':''}</div></div><div class="taskops"><span class="drag" title="拖动排序">⠿</span>${t.questionId?`<button class="btn sm soft" data-action="openQuestion" data-id="${esc(t.questionId)}">开始回忆</button>`:''}<button class="btn sm" data-action="editTask" data-id="${t.id}" data-date="${t.date}">编辑</button><button class="btn sm danger" data-action="deleteTask" data-id="${t.id}" data-date="${t.date}">删除</button></div></div>`}
 function renderToday(){let d=today(),display=d<START?START:d,all=tasksOf(display),remaining=Math.max(0,diffDays(d,state.settings.examDate));return `<div class="grid stats"><div class="card stat"><div class="k">今天</div><strong>${dateCN(d)}</strong><small>星期${weekDay(d)}</small></div><div class="card stat"><div class="k">距初试</div><strong>${remaining} 天</strong><small>${dateCN(state.settings.examDate)}</small></div><div class="card stat"><div class="k">当前阶段</div><strong style="font-size:16px">${PHASES[phase(display)]}</strong><small>第 ${phase(display)} / 4 阶段</small></div><div class="card stat"><div class="k">总体任务完成</div><strong>${totalCompletion()}%</strong><div class="progress"><span style="width:${totalCompletion()}%"></span></div></div><div class="card stat"><div class="k">连续学习</div><strong>${streak()} 天</strong><small>按有完成记录的日期计算</small></div><div class="card stat"><div class="k">今日预计 648</div><strong>${fmtTime(subjectTime(display))}</strong><small>${all.filter(t=>t.done).length} / ${all.length} 项完成</small></div></div><div class="grid cols"><div class="grid"><section class="card section"><div class="sectionhead"><div><h2>今日任务</h2><p>${dateCN(display)} · ${PHASES[phase(display)]}</p></div><button class="btn soft sm" data-action="addTask" data-date="${display}">＋ 添加任务</button></div>${all.length?all.map(taskHTML).join(''):'<div class="empty">今日没有安排任务</div>'}</section><section class="card section"><div class="sectionhead"><div><h2>晚间复盘</h2><p>实际用时、薄弱点和明天的重点</p></div><button class="btn sm" data-page="stats">查看统计</button></div>${reviewForm(display)}</section></div><div class="grid"><section class="card section"><div class="sectionhead"><div><h2>今日需要复习的大题</h2><p>到期 ${dueQuestions(display).length} 道 · 点击进入闭卷回忆</p></div><button class="btn sm" data-page="bank">题库</button></div>${dueQuestions(display).length?dueQuestions(display).slice(0,6).map(q=>`<div class="mini-item"><strong>${esc(q.title)}</strong><small>${SHORT[q.subject]} · ${esc(q.chapter)} · ${q.lastReview?'上次 '+dateCN(q.lastReview):'尚未复习'}</small><div style="margin-top:7px"><button class="btn sm soft" data-action="openQuestion" data-id="${q.id}">开始回忆</button></div></div>`).join(''):'<div class="empty">今天没有到期的大题</div>'}</section><section class="card section"><h2>三科掌握进度</h2><div class="mini-list" style="margin-top:16px">${Object.keys(SUBJECTS).map(s=>`<div><div class="row"><span>${SHORT[s]}</span><strong>${statusPercent(s)}%</strong></div><div class="progress ${s==='bio'?'gold':s==='cell'?'blue':''}" style="margin-top:7px"><span style="width:${statusPercent(s)}%"></span></div></div>`).join('')}</div><p class="sub" style="margin:16px 0 0">进度按各节状态计算。生理各节已完成第一轮；生化各节第一轮粗略完成；细胞未开始。</p></section></div></div>`}
 function renderCalendar(){let [y,m]=calendarMonth.split('-').map(Number),first=new Date(y,m-1,1,12),start=first.getDay(),days=new Date(y,m,0).getDate(),cells=[];for(let i=0;i<start;i++)cells.push('<div></div>');for(let n=1;n<=days;n++){let d=`${y}-${pad(m)}-${pad(n)}`,ts=tasksOf(d),done=ts.filter(t=>t.done).length,out=d<START||d>endDate();cells.push(`<button class="day ${d===today()?'today':''} ${d===selectedDate?'selected':''} ${out?'out':''}" data-action="selectDate" data-date="${d}"><span class="num">${n}</span>${ts.length&&done===ts.length?'<span class="tick"> ✓</span>':''}<div class="line">${ts.length} 项 · ${done} 完成<br>${fmtTime(subjectTime(d))}</div><div class="dots"><i class="dot ${done>0?'filled':''}"></i><i class="dot ${done>=Math.ceil(ts.length/2)&&ts.length?'filled':''}"></i><i class="dot ${done===ts.length&&ts.length?'filled':''}"></i></div></button>`)}return `<div class="cal-layout"><section class="card section"><div class="calendarbar"><button class="btn sm" data-action="month" data-step="-1">‹ 上月</button><h2>${y} 年 ${m} 月</h2><button class="btn sm" data-action="month" data-step="1">下月 ›</button></div><div class="calgrid">${'日一二三四五六'.split('').map(x=>`<div class="weekday">${x}</div>`).join('')}${cells.join('')}</div><p class="footer">浅绿底为今天；✓ 为当天任务全部完成。计划截止到考前一天。</p></section><section class="card section"><div class="sectionhead"><div><h2>${dateCN(selectedDate)} · 星期${weekDay(selectedDate)}</h2><p>${PHASES[phase(selectedDate)]} · ${taskCompletion(selectedDate)}% 完成</p></div></div><div class="actions" style="margin-bottom:12px"><button class="btn sm soft" data-action="addTask" data-date="${selectedDate}">＋ 添加</button><button class="btn sm" data-action="defer" data-date="${selectedDate}" ${tasksOf(selectedDate).some(t=>!t.done)?'':'disabled'}>顺延未完成任务</button></div>${tasksOf(selectedDate).length?tasksOf(selectedDate).map(taskHTML).join(''):'<div class="empty">这一天暂无任务</div>'}<div class="field" style="margin-top:15px"><label>当天备注</label><textarea id="dayNote" data-date="${selectedDate}" placeholder="记录计划变化、难点或提醒">${esc(state.notes[selectedDate]||'')}</textarea></div></section></div>`}
@@ -389,7 +389,36 @@ function mergeQuestionRows(rows){
  state.questions.push(...fresh);save();render();return {added:fresh.length,skipped:rows.length-fresh.length};
 }
 function questionCard(q){let due=q.due<=today();return `<article class="card qcard"><div class="qmeta">${q.sourceId?'<span class="badge">'+esc(q.sourceId)+'</span>':''}${q.aiWeak?'<span class="badge hot">薄弱待复习</span>':''}<span class="badge">${SHORT[q.subject]}</span>${esc(q.chapter)}${q.sourceMark!==null&&q.sourceMark!==undefined?` · 原始标记：${esc(q.sourceMark)}`:''}${q.module?' · '+esc(q.module):''} · <span class="stars">${'★'.repeat(q.importance)}${'☆'.repeat(5-q.importance)}</span> ${q.real?(q.sourceId?.startsWith('SYSU-PHYS-')?'· 题库标注原题':'· 真题'):''}</div><h3>${esc(q.title)}</h3><div class="qmeta">熟练度：${MASTERY[q.mastery]} · 上次：${q.lastReview?dateCN(q.lastReview):'尚未复习'} · 下次：${dateCN(q.due)} ${due?'· 今天到期':''}</div><div class="actions" style="margin-top:12px"><button class="btn sm soft" data-action="openQuestion" data-id="${q.id}">闭卷回忆 / AI 批改</button><button class="btn sm" data-action="editQuestion" data-id="${q.id}">编辑</button><button class="btn sm danger" data-action="deleteQuestion" data-id="${q.id}">删除</button></div><details><summary>查看我的答案、答题框架与 AI 反馈</summary><p class="sub">我的答案</p><div style="white-space:pre-wrap">${esc(q.myAnswer)||'尚未填写'}</div><p class="sub">标准答案 / 框架</p><div style="white-space:pre-wrap">${esc(q.framework)||'待补充'}</div>${q.aiFeedback?`<p class="sub">AI 批改 · ${esc(q.aiFeedback.date)}${q.aiFeedback.answer&&q.aiFeedback.answer!==q.myAnswer?' · 已修改答案，需重新批改':''}</p><div class="ai-feedback">${formatAIText(q.aiFeedback.text)}</div>${feedbackPlanHTML(q)}`:''}</details></article>`}
-function renderDailyBank(){let arr=state.questions.filter(q=>(qSubject==='all'||q.subject===qSubject)&&(qSourceMark==='all'||(qSourceMark==='unmarked'?q.sourceMark===null||q.sourceMark===undefined:String(q.sourceMark)===qSourceMark))&&(qFilter==='all'||qFilter==='unknown'&&q.mastery<=1||qFilter==='weak'&&q.aiWeak||qFilter==='high'&&q.importance>=4||qFilter==='real'&&q.real||qFilter==='due'&&q.due<=today()));arr.sort((a,b)=>b.importance-a.importance||a.due.localeCompare(b.due));let totals=Object.keys(SUBJECTS).map(s=>`${SHORT[s]} ${state.questions.filter(q=>q.subject===s).length} 道`).join(' · ');return `<section class="card section" style="margin-bottom:16px"><div class="sectionhead"><div><h2>648 问答题库</h2><p>当前收录：${totals}。已加入中大生理题库 424 道（0 标为原题）；可继续上传或添加，作答记录保存在当前浏览器。</p></div><div class="actions"><button class="btn sm" data-action="importQuestions">导入题目 JSON</button><button class="btn sm" data-action="questionTemplate">下载示例 JSON</button><button class="btn primary sm" data-action="addQuestion">＋ 添加大题</button></div></div><div class="qfilters">${[['all','全部'],['unknown','只看不会'],['weak','只看薄弱'],['high','只看高频'],['real','只看真题'],['due','今天需复习']].map(([k,v])=>`<button class="btn sm ${qFilter===k?'active':''}" data-action="qFilter" data-filter="${k}">${v}</button>`).join('')}</div><div class="field" style="max-width:220px;margin:0"><label>科目</label><select id="qSubject">${[['all','全部科目'],...Object.entries(SUBJECTS)].map(([k,v])=>`<option value="${k}" ${qSubject===k?'selected':''}>${v}</option>`).join('')}</select></div><div class="field" style="max-width:260px;margin:12px 0 0"><label>原始标记（0 为原题，1—5 越小越重要）</label><select id="qSourceMark">${[['all','全部标记'],['0','0 · 原题'],['1','1 · 最重要'],['2','2'],['3','3'],['4','4'],['5','5'],['unmarked','未标记 / 待核对']].map(([k,v])=>`<option value="${k}" ${qSourceMark===k?'selected':''}>${v}</option>`).join('')}</select></div></section><div>${arr.length?arr.map(questionCard).join(''):'<div class="empty">当前筛选没有题目。可以切换筛选或添加大题。</div>'}</div>`}
+function bankChapterName(question) {
+ const name = String(question.chapter || '').trim();
+ return name ? canonicalChapter(question.subject,name) || name : '';
+}
+function bankChapterKey(question) {return question.subject+':'+bankChapterName(question)}
+function renderBankChapterFilter() {
+ const subjects = qSubject==='all' ? Object.keys(SUBJECTS) : [qSubject];
+ const groups = subjects.map(subject=>{
+  const counts = new Map();
+  for (const q of state.questions) {
+   if (q.subject!==subject) continue;
+   const chapter = bankChapterName(q);
+   counts.set(chapter,(counts.get(chapter)||0)+1);
+  }
+  const textbook = [INTRO[subject]?.[0],...(CHAPTERS[subject]||[])].filter(Boolean);
+  const chapters = [...new Set([...textbook,...counts.keys()])].filter(name=>name && counts.has(name));
+  if (counts.has('')) chapters.push('');
+  return {subject,counts,chapters};
+ });
+ const options = groups.map(({subject,counts,chapters})=>{
+  if (!chapters.length) return '';
+  const items = chapters.map(chapter=>{
+   const key = subject+':'+chapter;
+   return `<option value="${esc(key)}" ${key===qChapterFilter?'selected':''}>${esc(chapter||'未分章节')}（${counts.get(chapter)} 道）</option>`;
+  }).join('');
+  return qSubject==='all' ? `<optgroup label="${esc(SUBJECTS[subject])}">${items}</optgroup>` : items;
+ }).join('');
+ return `<div class="field" style="max-width:340px;margin:0"><label for="qChapterFilter">章节</label><select id="qChapterFilter"><option value="">全部章节</option>${options}</select></div>`;
+}
+function renderDailyBank(){let arr=state.questions.filter(q=>(qSubject==='all'||q.subject===qSubject)&&(!qChapterFilter||bankChapterKey(q)===qChapterFilter)&&(qSourceMark==='all'||(qSourceMark==='unmarked'?q.sourceMark===null||q.sourceMark===undefined:String(q.sourceMark)===qSourceMark))&&(qFilter==='all'||qFilter==='unknown'&&q.mastery<=1||qFilter==='weak'&&q.aiWeak||qFilter==='high'&&q.importance>=4||qFilter==='real'&&q.real||qFilter==='due'&&q.due<=today()));arr.sort((a,b)=>b.importance-a.importance||a.due.localeCompare(b.due));let totals=Object.keys(SUBJECTS).map(s=>`${SHORT[s]} ${state.questions.filter(q=>q.subject===s).length} 道`).join(' · ');return `<section class="card section" style="margin-bottom:16px"><div class="sectionhead"><div><h2>648 问答题库</h2><p>当前收录：${totals}。已加入中大生理题库 424 道（0 标为原题）；可继续上传或添加，作答记录保存在当前浏览器。</p></div><div class="actions"><button class="btn sm" data-action="importQuestions">导入题目 JSON</button><button class="btn sm" data-action="questionTemplate">下载示例 JSON</button><button class="btn primary sm" data-action="addQuestion">＋ 添加大题</button></div></div><div class="qfilters">${[['all','全部'],['unknown','只看不会'],['weak','只看薄弱'],['high','只看高频'],['real','只看真题'],['due','今天需复习']].map(([k,v])=>`<button class="btn sm ${qFilter===k?'active':''}" data-action="qFilter" data-filter="${k}">${v}</button>`).join('')}</div><div class="formrow"><div class="field" style="max-width:220px;margin:0"><label for="qSubject">科目</label><select id="qSubject">${[['all','全部科目'],...Object.entries(SUBJECTS)].map(([k,v])=>`<option value="${k}" ${qSubject===k?'selected':''}>${v}</option>`).join('')}</select></div>${renderBankChapterFilter()}</div><p class="sub">符合筛选：${arr.length} 道</p><div class="field" style="max-width:260px;margin:12px 0 0"><label>原始标记（0 为原题，1—5 越小越重要）</label><select id="qSourceMark">${[['all','全部标记'],['0','0 · 原题'],['1','1 · 最重要'],['2','2'],['3','3'],['4','4'],['5','5'],['unmarked','未标记 / 待核对']].map(([k,v])=>`<option value="${k}" ${qSourceMark===k?'selected':''}>${v}</option>`).join('')}</select></div></section><div>${arr.length?arr.map(questionCard).join(''):'<div class="empty">当前筛选没有题目。可以切换筛选或添加大题。</div>'}</div>`}
 function renderAI(){
  const chapters=CHAPTERS[aiSubject]||[],chapter=chapters.includes(aiChapter)?aiChapter:chapters[0],index=chapters.indexOf(chapter),sections=OUTLINE[aiSubject]?.[index]?.[1]||[],section=sections.includes(aiSection)?aiSection:'';
  aiChapter=chapter;aiSection=section;
@@ -507,7 +536,7 @@ document.addEventListener('click',e=>{let pageBtn=e.target.closest('[data-page]'
  if(a==='questionTemplate'){let sample={questions:[{subject:'cell',chapter:'细胞的内膜系统与囊泡转运',module:'溶酶体',title:'试述溶酶体酶的合成与分选',importance:5,real:false,framework:'按合成、修饰、分选、转运和医学意义组织答案。'}]},blob=new Blob([JSON.stringify(sample,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='648-大题导入示例.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return}
  if(a==='import'){document.getElementById('importInput').click();return}if(a==='reset'){if(confirm('重置会清除当前浏览器内的全部任务、复盘、题库记录和已保存的 API Key。建议先导出备份。确定重置？')){state=initialState();clearAllAIKeys();save();render();toast('已恢复初始数据并清除 API Key')}return}
 });
-document.addEventListener('change',e=>{let el=e.target;if(el.dataset.action==='toggleTask'){let f=findTask(el.dataset.id);if(f){f.t.done=el.checked;save();render()}return}if(el.dataset.action==='sectionStatus'){let cid=el.dataset.chapter,m=state.chapters[cid]?.sections.find(x=>x.id===el.dataset.id);if(!m)return;m.status=Number(el.value);m.rough=false;openChapter=cid;scheduleSectionReview(cid,m.id);recordChapterProgress();save();render();return}if(el.id==='qSubject'){qSubject=el.value;render();return}if(el.id==='qSourceMark'){qSourceMark=el.value;render();return}if(el.id==='aiProvider'){selectAIProvider(el.value);render();return}if(el.id==='aiSubject'){aiSubject=el.value;aiChapter='';aiSection='';render();return}if(el.id==='aiChapter'){aiChapter=el.value;aiSection='';render();return}if(el.id==='aiSection'){aiSection=el.value;render();return}});
+document.addEventListener('change',e=>{let el=e.target;if(el.dataset.action==='toggleTask'){let f=findTask(el.dataset.id);if(f){f.t.done=el.checked;save();render()}return}if(el.dataset.action==='sectionStatus'){let cid=el.dataset.chapter,m=state.chapters[cid]?.sections.find(x=>x.id===el.dataset.id);if(!m)return;m.status=Number(el.value);m.rough=false;openChapter=cid;scheduleSectionReview(cid,m.id);recordChapterProgress();save();render();return}if(el.id==='qSubject'){qSubject=el.value;qChapterFilter='';render();return}if(el.id==='qChapterFilter'){qChapterFilter=el.value;render();return}if(el.id==='qSourceMark'){qSourceMark=el.value;render();return}if(el.id==='aiProvider'){selectAIProvider(el.value);render();return}if(el.id==='aiSubject'){aiSubject=el.value;aiChapter='';aiSection='';render();return}if(el.id==='aiChapter'){aiChapter=el.value;aiSection='';render();return}if(el.id==='aiSection'){aiSection=el.value;render();return}});
 document.addEventListener('input',e=>{if(e.target.id==='dayNote'){state.notes[e.target.dataset.date]=e.target.value;save()}});
 document.getElementById('themeBtn').addEventListener('click',()=>{state.settings.theme=state.settings.theme==='dark'?'light':'dark';save();render()});
 document.getElementById('importInput').addEventListener('change',async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(![1,2,3].includes(x.version)||!x.tasks||!x.questions||!x.chapters||!x.settings)throw Error('文件不是本网页导出的数据');if(!confirm('导入将替换当前浏览器中的全部数据。继续？'))return;state=x.version===1?migrateV1(x):x.version===2?migrateV2(x):x;state.reviews ||= {};state.notes ||= {};state.chapterHistory ||= [{date:today(),phys:20,bio:20,cell:0}];removeBundledQuestions(state);ensurePhysQuestionBank(state);recordChapterProgress();save();render();toast('数据已导入')}catch(err){toast('导入失败：'+err.message)}finally{e.target.value=''}});
@@ -559,6 +588,748 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-exa
 if(typeof setInterval!=='undefined')setInterval(()=>{if(page!=='bank'||bankMode!=='exam')return;const r=paperRecord(examYear);if(r.deadline&&examRemaining(examYear)===0){examPause(examYear);r.status='180分钟计时结束，答案已保留。可继续录入或进行AI批改。';save();render()}const el=document.getElementById('examClock');if(el)el.textContent=examClock(examYear)},1000);
 
 function renderBank(){return bankMode==='exam'?renderExamPapers():paperTabs()+renderDailyBank()}
+/* English flashcards share the existing local save and JSON backup. */
+let englishPreview = null;
+let englishTopic = '';
+let englishRange = 'all';
+const ESSAY_PHRASES = [
+ [
+  "社会经济",
+  [
+   [
+    "promote economic growth",
+    "促进经济增长"
+   ],
+   [
+    "create job opportunities",
+    "创造就业机会"
+   ],
+   [
+    "stimulate domestic demand",
+    "刺激国内需求"
+   ],
+   [
+    "ease financial burdens",
+    "减轻经济负担"
+   ],
+   [
+    "improve living standards",
+    "提高生活水平"
+   ],
+   [
+    "widen the income gap",
+    "扩大收入差距"
+   ]
+  ]
+ ],
+ [
+  "社会文化",
+  [
+   [
+    "preserve traditional culture",
+    "保护传统文化"
+   ],
+   [
+    "promote cultural diversity",
+    "促进文化多样性"
+   ],
+   [
+    "raise cultural awareness",
+    "提高文化意识"
+   ],
+   [
+    "promote cultural exchanges",
+    "促进文化交流"
+   ],
+   [
+    "broaden people's horizons",
+    "开阔人们的视野"
+   ],
+   [
+    "undermine cultural identity",
+    "削弱文化认同感"
+   ]
+  ]
+ ],
+ [
+  "环境保护",
+  [
+   [
+    "raise environmental awareness",
+    "提高环保意识"
+   ],
+   [
+    "reduce carbon emissions",
+    "减少碳排放"
+   ],
+   [
+    "conserve natural resources",
+    "节约自然资源"
+   ],
+   [
+    "adopt a green lifestyle",
+    "采用绿色生活方式"
+   ],
+   [
+    "promote sustainable development",
+    "促进可持续发展"
+   ],
+   [
+    "damage natural ecosystems",
+    "破坏自然生态系统"
+   ]
+  ]
+ ],
+ [
+  "科技发展",
+  [
+   [
+    "promote technological innovation",
+    "促进技术创新"
+   ],
+   [
+    "improve work efficiency",
+    "提高工作效率"
+   ],
+   [
+    "facilitate information sharing",
+    "促进信息共享"
+   ],
+   [
+    "enhance productivity",
+    "提高生产效率"
+   ],
+   [
+    "compromise personal privacy",
+    "损害个人隐私"
+   ],
+   [
+    "reduce face-to-face interaction",
+    "减少面对面交流"
+   ]
+  ]
+ ],
+ [
+  "教育与学习",
+  [
+   [
+    "cultivate critical thinking",
+    "培养批判性思维"
+   ],
+   [
+    "develop independent thinking skills",
+    "培养独立思考能力"
+   ],
+   [
+    "improve learning efficiency",
+    "提高学习效率"
+   ],
+   [
+    "acquire practical skills",
+    "掌握实用技能"
+   ],
+   [
+    "foster creativity",
+    "培养创造力"
+   ],
+   [
+    "undermine students' motivation",
+    "削弱学生的学习动力"
+   ]
+  ]
+ ],
+ [
+  "家庭关系",
+  [
+   [
+    "strengthen family bonds",
+    "增进家庭感情"
+   ],
+   [
+    "provide emotional support",
+    "提供情感支持"
+   ],
+   [
+    "promote mutual understanding",
+    "促进相互理解"
+   ],
+   [
+    "develop a sense of responsibility",
+    "培养责任感"
+   ],
+   [
+    "set a good example for children",
+    "为孩子树立良好榜样"
+   ],
+   [
+    "neglect family responsibilities",
+    "忽视家庭责任"
+   ]
+  ]
+ ],
+ [
+  "个人精神品质",
+  [
+   [
+    "develop self-discipline",
+    "培养自律能力"
+   ],
+   [
+    "build self-confidence",
+    "建立自信心"
+   ],
+   [
+    "cultivate perseverance",
+    "培养毅力"
+   ],
+   [
+    "overcome difficulties",
+    "克服困难"
+   ],
+   [
+    "build mental resilience",
+    "培养心理韧性"
+   ],
+   [
+    "give up on one's dreams",
+    "放弃自己的梦想"
+   ]
+  ]
+ ],
+ [
+  "身心健康",
+  [
+   [
+    "maintain physical health",
+    "保持身体健康"
+   ],
+   [
+    "improve mental well-being",
+    "改善心理健康状况"
+   ],
+   [
+    "relieve psychological stress",
+    "缓解心理压力"
+   ],
+   [
+    "develop healthy habits",
+    "养成健康习惯"
+   ],
+   [
+    "improve sleep quality",
+    "改善睡眠质量"
+   ],
+   [
+    "increase the risk of illness",
+    "增加患病风险"
+   ]
+  ]
+ ],
+ [
+  "效率与时间管理",
+  [
+   [
+    "manage time effectively",
+    "有效管理时间"
+   ],
+   [
+    "set clear priorities",
+    "明确任务优先顺序"
+   ],
+   [
+    "make a realistic schedule",
+    "制定切实可行的时间表"
+   ],
+   [
+    "maintain concentration",
+    "保持专注"
+   ],
+   [
+    "minimize distractions",
+    "尽量减少干扰"
+   ],
+   [
+    "waste valuable time",
+    "浪费宝贵时间"
+   ]
+  ]
+ ],
+ [
+  "人际关系与合作",
+  [
+   [
+    "foster team spirit",
+    "培养团队精神"
+   ],
+   [
+    "build mutual trust",
+    "建立相互信任"
+   ],
+   [
+    "promote effective communication",
+    "促进有效沟通"
+   ],
+   [
+    "share responsibilities",
+    "分担责任"
+   ],
+   [
+    "achieve common goals",
+    "实现共同目标"
+   ],
+   [
+    "hinder effective cooperation",
+    "阻碍有效合作"
+   ]
+  ]
+ ],
+ [
+  "社会责任与公共道德",
+  [
+   [
+    "fulfill social responsibilities",
+    "履行社会责任"
+   ],
+   [
+    "observe social norms",
+    "遵守社会规范"
+   ],
+   [
+    "maintain public order",
+    "维护公共秩序"
+   ],
+   [
+    "help disadvantaged groups",
+    "帮助弱势群体"
+   ],
+   [
+    "promote social harmony",
+    "促进社会和谐"
+   ],
+   [
+    "undermine public trust",
+    "损害公众信任"
+   ]
+  ]
+ ],
+ [
+  "机遇与挑战",
+  [
+   [
+    "seize opportunities",
+    "把握机遇"
+   ],
+   [
+    "embrace challenges",
+    "积极迎接挑战"
+   ],
+   [
+    "adapt to changes",
+    "适应变化"
+   ],
+   [
+    "unlock one's potential",
+    "激发个人潜能"
+   ],
+   [
+    "gain valuable experience",
+    "获得宝贵经验"
+   ],
+   [
+    "limit personal development",
+    "限制个人发展"
+   ]
+  ]
+ ],
+ [
+  "创新与实践",
+  [
+   [
+    "challenge conventional thinking",
+    "挑战传统思维"
+   ],
+   [
+    "develop innovative thinking",
+    "培养创新思维"
+   ],
+   [
+    "put ideas into practice",
+    "将想法付诸实践"
+   ],
+   [
+    "solve practical problems",
+    "解决实际问题"
+   ],
+   [
+    "gain hands-on experience",
+    "获得亲身实践经验"
+   ],
+   [
+    "stifle creativity",
+    "扼杀创造力"
+   ]
+  ]
+ ],
+ [
+  "阅读与终身学习",
+  [
+   [
+    "expand one's knowledge",
+    "拓展知识储备"
+   ],
+   [
+    "develop a reading habit",
+    "养成阅读习惯"
+   ],
+   [
+    "enrich one's inner life",
+    "丰富个人精神世界"
+   ],
+   [
+    "update one's knowledge",
+    "更新个人知识"
+   ],
+   [
+    "keep pace with social changes",
+    "跟上社会变化的步伐"
+   ],
+   [
+    "consume information passively",
+    "被动接收信息"
+   ]
+  ]
+ ],
+ [
+  "独立思考与理性判断",
+  [
+   [
+    "form independent opinions",
+    "形成独立观点"
+   ],
+   [
+    "make informed decisions",
+    "作出有充分信息依据的决策"
+   ],
+   [
+    "exercise sound judgment",
+    "作出合理判断"
+   ],
+   [
+    "evaluate information critically",
+    "批判性地评估信息"
+   ],
+   [
+    "follow trends blindly",
+    "盲目追随潮流"
+   ],
+   [
+    "make irrational decisions",
+    "作出不理性的决策"
+   ]
+  ]
+ ],
+ [
+  "消费观念与物质追求",
+  [
+   [
+    "make rational purchases",
+    "进行理性消费"
+   ],
+   [
+    "reduce unnecessary expenses",
+    "减少不必要的开支"
+   ],
+   [
+    "pursue spiritual fulfillment",
+    "追求精神满足"
+   ],
+   [
+    "establish sound values",
+    "树立正确价值观"
+   ],
+   [
+    "impose financial burdens",
+    "造成经济负担"
+   ],
+   [
+    "distort one's values",
+    "扭曲个人价值观"
+   ]
+  ]
+ ],
+ [
+  "传统文化与文化自信",
+  [
+   [
+    "preserve cultural heritage",
+    "保护文化遗产"
+   ],
+   [
+    "strengthen cultural identity",
+    "增强文化认同感"
+   ],
+   [
+    "build cultural confidence",
+    "增强文化自信"
+   ],
+   [
+    "respect cultural diversity",
+    "尊重文化多样性"
+   ]
+  ]
+ ]
+];
+function englishData() {
+ return state.englishCards ||= {cards:[], round:null};
+}
+function seedEssayPhrases() {
+ const data = englishData();
+ if (data.essayPhrasesAdded) return;
+ const existing = new Map(data.cards.map(card=>[phraseKey(card.english),card]));
+ const date = today();
+ for (const [topic, rows] of ESSAY_PHRASES) {
+  for (const [english,chinese] of rows) {
+   const previous = existing.get(phraseKey(english));
+   if (previous) previous.topic ||= topic;
+   else data.cards.push({english,chinese,topic,id:uid(),added:date,due:date,reviews:0,goodStreak:0});
+  }
+ }
+ data.essayPhrasesAdded = true;
+ save();
+}
+function phraseKey(phrase) {
+ return phrase.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+}
+function parseEnglishCards(text, filename='') {
+ const lines = text.replace(/^\uFEFF/,'').split(/\r?\n/);
+ const records = [], errors = [];
+ if (/\.json$/i.test(filename)) {
+  const json = JSON.parse(text.replace(/^\uFEFF/,''));
+  const rows = Array.isArray(json) ? json : json?.cards;
+  if (!Array.isArray(rows)) throw Error('JSON 需要是卡片数组，或包含 cards 数组。');
+  return checkEnglishRows(rows.map((row,index)=>[index+1,row?.english,row?.chinese,row?.example,row?.note]), errors);
+ }
+ lines.forEach((line,index)=>{
+  const trimmed = line.trim();
+  if (!trimmed) return;
+  let fields;
+  if (/\.csv$/i.test(filename)) {
+   const pattern = /(?:^|,)(?:"((?:[^"]|"")*)"|([^",]*))(?=,|$)/g;
+   const matches = [...trimmed.matchAll(pattern)];
+   if (matches.map(m=>m[0]).join('') === trimmed) fields = matches.map(m=>m[1]?.replace(/""/g,'"') ?? m[2]);
+  } else {
+   fields = trimmed.includes('\t') ? trimmed.split('\t') : trimmed.split(/[|｜]/);
+  }
+  if (fields && /^(english|英文(?:短语)?)$/i.test(fields[0].trim()) && /^(chinese|中文(?:释义)?)$/i.test(fields[1]?.trim())) return;
+  if (!fields || fields.length < 2 || fields.length > 4) errors.push(index+1);
+  else records.push([index+1,...fields]);
+ });
+ return checkEnglishRows(records,errors);
+}
+function checkEnglishRows(rows,errors) {
+ const known = new Set(englishData().cards.map(card=>phraseKey(card.english)));
+ const cards = [];
+ let duplicates = 0;
+ for (const [line,english,chinese,example,note] of rows) {
+  if (typeof english !== 'string' || typeof chinese !== 'string' || !english.trim() || !chinese.trim()) {
+   errors.push(line);
+   continue;
+  }
+  const key = phraseKey(english);
+  if (known.has(key)) { duplicates++; continue; }
+  known.add(key);
+  cards.push({english:english.trim(),chinese:chinese.trim(),example:String(example??'').trim(),note:String(note??'').trim()});
+ }
+ return {cards,duplicates,errors:errors.sort((a,b)=>a-b)};
+}
+function englishPools(date=today()) {
+ const cards = englishData().cards;
+ return {due:cards.filter(c=>c.reviews>0 && c.due<=date), fresh:cards.filter(c=>!c.reviews && c.due<=date)};
+}
+function shuffleEnglish(cards) {
+ const ids = cards.map(c=>c.id);
+ for (let i=ids.length-1;i>0;i--) {
+  const j = Math.floor(Math.random()*(i+1));
+  [ids[i],ids[j]] = [ids[j],ids[i]];
+ }
+ return ids;
+}
+function englishRoundCards(mode,topic) {
+ const {due,fresh} = englishPools();
+ const matches = card=>!topic || card.topic===topic;
+ if (mode==='practice') return [englishData().cards.filter(matches)];
+ if (mode==='today') return [fresh.filter(card=>matches(card) && card.added===today())];
+ return [due.filter(matches),fresh.filter(matches)];
+}
+function startEnglishRound(mode,direction,topic='') {
+ const queue = englishRoundCards(mode,topic).flatMap(shuffleEnglish);
+ if (!queue.length) { toast('这个范围内没有待背卡片'); return; }
+ englishData().round = {queue,total:queue.length,done:0,retried:[],direction,topic,practice:mode==='practice',revealed:false};
+ save();
+}
+function gradeEnglishCard(rating) {
+ const {round,cards} = englishData();
+ if (!round?.revealed || !round.queue.length) return;
+ const id = round.queue.shift();
+ const card = cards.find(c=>c.id===id);
+ if (!card) return;
+ const firstPass = !round.retried.includes(id);
+ if (firstPass) {
+  round.done++;
+  if (!round.practice) {
+   card.reviews++;
+   card.goodStreak = rating==='good' ? (card.goodStreak||0)+1 : 0;
+  }
+ }
+ if (!round.practice) {
+  const days = !firstPass || rating==='again' ? 1 : rating==='hard' ? 2 : Math.min(30,4*2**(card.goodStreak-1));
+  card.lastReviewed = today();
+  card.due = addDays(today(),days);
+ }
+ if (rating==='again' && firstPass) {
+  round.retried.push(id);
+  round.queue.splice(Math.min(3,round.queue.length),0,id);
+ }
+ round.revealed = false;
+ save();
+}
+function renderEnglishRound(round,cards) {
+ if (!round) return '';
+ if (!round.queue.length) return '<p class="note" role="status">本轮已完成。下次到期时，卡片会重新进入待背队列。</p>';
+ const card = cards.find(c=>c.id===round.queue[0]);
+ if (!card) return '';
+ const reverse = round.direction==='zh-en';
+ const remainingRetry = round.queue.filter(id=>round.retried.includes(id)).length;
+ const context = [card.example,card.note].filter(Boolean).map(text=>`<p class="sub">${esc(text)}</p>`).join('');
+ return `<section class="card section" style="margin-top:16px">
+  <p class="sub">${round.topic?esc(round.topic)+' · ':''}已抽背 ${round.done} / ${round.total}${remainingRetry?' · 补背 '+remainingRetry+' 张':''}</p>
+  <div style="text-align:center;padding:32px 8px;overflow-wrap:anywhere">
+   <h2 lang="${reverse?'zh':'en'}">${esc(reverse?card.chinese:card.english)}</h2>
+   ${round.revealed?`<hr><p lang="${reverse?'en':'zh'}" style="font-size:20px">${esc(reverse?card.english:card.chinese)}</p>${context}`:
+    '<p class="sub">先回忆答案，再翻面</p><button class="btn primary" data-english-action="reveal">翻面看答案</button>'}
+  </div>
+  ${round.revealed?`<div class="actions" style="justify-content:center">
+   <button class="btn" data-english-action="again">没记住</button>
+   <button class="btn" data-english-action="hard">有印象</button>
+   <button class="btn primary" data-english-action="good">记牢了</button>
+  </div>`:''}
+ </section>`;
+}
+function renderEnglishPreview() {
+ if (!englishPreview) return '';
+ const {cards,duplicates,errors} = englishPreview;
+ return `<div class="note" role="status">
+  <p>可新增 ${cards.length} 张，重复 ${duplicates} 张，格式不符 ${errors.length} 行。</p>
+  ${errors.length?`<p>请检查第 ${errors.slice(0,15).join('、')} 行${errors.length>15?'等':''}。也可只导入有效卡片。</p>`:''}
+  ${cards.length?`<ul>${cards.slice(0,8).map(c=>`<li>${esc(c.english)} → ${esc(c.chinese)}</li>`).join('')}</ul>`:''}
+  ${cards.length?`<button class="btn primary" data-english-action="confirm">导入 ${cards.length} 张</button>`:''}
+ </div>`;
+}
+function renderEnglish() {
+ seedEssayPhrases();
+ const {cards,round} = englishData();
+ const {due,fresh} = englishPools();
+ const newToday = fresh.filter(c=>c.added===today()).length;
+ const groups = new Map();
+ for (const card of cards) {
+  const topic = card.topic || '';
+  if (!groups.has(topic)) groups.set(topic,[]);
+  groups.get(topic).push(card);
+ }
+ const topics = [...groups.keys()].filter(Boolean);
+ const count = englishRoundCards(englishRange,englishTopic).reduce((n,group)=>n+group.length,0);
+ return `<section class="card section">
+  <div class="sectionhead"><div><h2>短语抽背</h2><p>旧卡到期 ${due.length} 张 · 待背新卡 ${fresh.length} 张（今日新增 ${newToday} 张待背）</p></div></div>
+  <div class="formrow">
+   <div class="field"><label for="englishTopic">主题</label><select id="englishTopic"><option value="">全部主题</option>${topics.map(topic=>`<option value="${esc(topic)}" ${topic===englishTopic?'selected':''}>${esc(topic)}（${groups.get(topic).length}）</option>`).join('')}</select></div>
+   <div class="field"><label for="englishRange">抽背范围</label><select id="englishRange">${[['all','到期旧卡 + 待背新卡'],['today','只背今日新增'],['practice','自由抽背（不改复习日期）']].map(([value,label])=>`<option value="${value}" ${englishRange===value?'selected':''}>${label}</option>`).join('')}</select></div>
+   <div class="field"><label for="englishDirection">抽背方向</label><select id="englishDirection"><option value="en-zh">看英文想中文</option><option value="zh-en" ${round?.direction==='zh-en'?'selected':''}>看中文想英文</option></select></div>
+  </div>
+  <button class="btn primary" data-english-action="start" ${count?'':'disabled'}>${round?.queue.length?'按当前设置另开一轮':'开始抽背'}（${count} 张）</button>
+ </section>
+ ${renderEnglishRound(round,cards)}
+ <section class="card section" style="margin-top:16px">
+  <h2>添加英语短语</h2>
+  <p class="sub">一行一条，也可粘贴表格的两列。英文和中文为必填，例句和备注可选。</p>
+  <div class="field"><label for="englishImportTopic">导入主题（可选）</label><input id="englishImportTopic" list="englishTopics" placeholder="选择已有主题，或输入新主题" value="${esc(englishTopic)}"><datalist id="englishTopics">${topics.map(topic=>`<option value="${esc(topic)}"></option>`).join('')}</datalist></div>
+  <div class="field"><label for="englishPaste">粘贴短语</label>
+   <textarea id="englishPaste" placeholder="give rise to | 导致；引起"></textarea></div>
+  <div class="actions">
+   <button class="btn" data-english-action="preview">预览粘贴内容</button>
+   <label for="englishImportInput">上传 TXT、TSV、CSV 或 JSON</label>
+   <input id="englishImportInput" type="file" accept=".txt,.tsv,.csv,.json">
+  </div>
+  <div id="englishPreview">${renderEnglishPreview()}</div>
+ </section>
+ <section class="card section" style="margin-top:16px"><details><summary>我的短语 · ${cards.length} 张</summary>
+  ${[...groups].map(([topic,list])=>`<details style="margin:10px 0"><summary>${esc(topic||'未分主题')} · ${list.length} 张</summary>${list.map(c=>`<p><strong lang="en">${esc(c.english)}</strong> · ${esc(c.chinese)} <small class="sub"> · ${c.reviews?'下次 '+dateCN(c.due):'未抽背'}</small></p>`).join('')}</details>`).join('')}
+ </details></section>`;
+}
+function previewEnglish(text,filename) {
+ const target = document.getElementById('englishPreview');
+ try {
+  englishPreview = parseEnglishCards(text,filename);
+  target.innerHTML = renderEnglishPreview();
+ } catch (error) {
+  englishPreview = null;
+  target.textContent = '无法读取短语：'+error.message;
+ }
+}
+document.addEventListener('click',event=>{
+ const button = event.target.closest('[data-english-action]');
+ if (!button || page!=='english') return;
+ const action = button.dataset.englishAction;
+ if (action==='preview') {previewEnglish(document.getElementById('englishPaste').value);return;}
+ const {cards,round} = englishData();
+ if (action==='confirm' && englishPreview) {
+  const date = today();
+  const topic = document.getElementById('englishImportTopic').value.trim();
+  const known = new Set(cards.map(card=>phraseKey(card.english)));
+  let added = 0;
+  for (const card of englishPreview.cards) {
+   const key = phraseKey(card.english);
+   if (known.has(key)) continue;
+   known.add(key);
+   cards.push({...card,topic,id:uid(),added:date,due:date,reviews:0,goodStreak:0});
+   added++;
+  }
+  englishPreview = null;
+  save();
+  toast('已导入 '+added+' 张英语卡片');
+ } else if (action==='start') {
+  startEnglishRound(document.getElementById('englishRange').value,document.getElementById('englishDirection').value,document.getElementById('englishTopic').value);
+ } else if (action==='reveal' && round?.queue.length) {
+  round.revealed = true;
+  save();
+ } else if (['again','hard','good'].includes(action)) gradeEnglishCard(action);
+ render();
+});
+document.addEventListener('change',async event=>{
+ const input = event.target;
+ if (input.id==='englishTopic' || input.id==='englishRange') {
+  englishTopic = document.getElementById('englishTopic').value;
+  englishRange = document.getElementById('englishRange').value;
+  const count = englishRoundCards(englishRange,englishTopic).reduce((n,group)=>n+group.length,0);
+  const button = document.querySelector('[data-english-action="start"]');
+  button.disabled = !count;
+  button.textContent = (englishData().round?.queue.length?'按当前设置另开一轮':'开始抽背')+'（'+count+' 张）';
+  return;
+ }
+ if (input.id!=='englishImportInput' || !input.files?.length) return;
+ const file = input.files[0];
+ input.value = '';
+ try {
+  if (file.size>1024*1024) throw Error('请选用 1 MB 以内的短语文件');
+  const content = await file.text();
+  if (page==='english') previewEnglish(content,file.name);
+ } catch (error) {
+  if (page==='english') {
+   englishPreview = null;
+   document.getElementById('englishPreview').textContent = error.message;
+  }
+ }
+});
+
 recordChapterProgress();save();render();
 </script>
 </body>
